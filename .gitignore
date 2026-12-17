@@ -1,12 +1,50 @@
+# Dependencies
 node_modules/
+
+# Next.js build output
 .next/
+/out/
+next-env.d.ts
+
+# Python artifacts
 __pycache__/
 *.pyc
-.env
 *.egg-info/
-dist/
-build/
 .venv/
 venv/
-logs/
+
+# Runtime data
+.data/
 *.db
+
+# Build output
+dist/
+build/
+
+# Test output
+test-results/
+playwright-report/
+
+# Backups
+*.bak
+
+# Local work data
+.workbuddy/
+
+# System and IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Environment variables
+.env
+.env.local
+
+# Logs
+logs/
+*.log
+
+# TypeScript incremental build output
+*.tsbuildinfo

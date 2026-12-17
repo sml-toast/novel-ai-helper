@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Novel AI · 小说 AI 助手</title>
+  <meta name="description" content="小说 AI 助手工作台：章节写作、AI 同步辅助、知识库、人物关系、情节校验与定时推送。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./novel-ai.css" />
+  <!-- F077：只给默认值，不无条件覆盖 —— Playwright 夹具经 addInitScript 注入的
+       测试端口（8788）先于本脚本执行，若这里直接赋值会把端口改回 8787，
+       页面就会连去开发进程/开发库，测试与数据彻底脱节。 -->
+  <!--NOVEL_DEPLOY_CONFIG-->
+  <script>window.NOVEL_API_PORT = window.NOVEL_API_PORT || 8787;</script>
+  <script type="module" src="./novel-ai.js"></script>
+</head>
+<body class="forms-collapsed">
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="项目与章节">
+      <a class="brand" href="./index.html" aria-label="返回博客首页">
+        <span class="brand-mark">NF</span>
+        <span>
+          <strong>Novel AI</strong>
+          <small>小说创作智能工作台</small>
+        </span>
+      </a>
+
+      <section class="panel compact">
+        <div class="panel-head">
+          <span>当前项目</span>
+          <button class="ghost-btn" type="button" data-action="new-project">新建</button>
+        </div>
+        <div class="project-card active">
+          <span class="project-badge">玄幻</span>
+          <h2>雾港星火</h2>
+          <p>蒸汽都市、秘仪学院、失忆调查员</p>
+          <!-- F079：项目切换器。单项目时由 JS 隐藏（hidden） -->
+          <select id="projectSwitcher" class="project-switcher" aria-label="切换项目" hidden></select>
+        </div>
+      </section>
+
+      <section class="panel compact grow">
+        <div class="panel-head">
+          <span>章节存稿</span>
+          <button class="ghost-btn" type="button" data-action="save-draft">存稿</button>
+        </div>
+        <div class="chapter-list" id="chapterList"></div>
+      </section>
+
+      <section class="panel compact">
+        <div class="metric-grid">
+          <div>
+            <strong id="wordCount">0</strong>
+            <span>本章字数</span>
+          </div>
+          <div>
+            <strong>82%</strong>
+            <span>情节一致</span>
+          </div>
+          <div>
+            <strong>4</strong>
+            <span>伏笔待回收</span>
+          </div>
+          <div>
+            <strong>2</strong>
+            <span>待推送</span>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <main class="workspace" aria-label="小说写作工作区">
+      <header class="topbar">
+        <div class="topbar-row">
+          <div>
+            <span class="eyebrow">AI Writing Copilot</span>
+            <h1>雾港星火 · 创作工作台</h1>
+          </div>
+          <div class="topbar-actions">
+            <button class="secondary-btn" type="button" data-open-panel="knowledge">知识库</button>
+            <button class="secondary-btn" type="button" data-open-panel="foreshadow">伏笔线索</button>
+            <button class="secondary-btn" type="button" data-open-panel="publish">发布计划</button>
+            <button class="secondary-btn" type="button" data-action="open-log">系统日志</button>
+            <details class="more-menu">
+              <summary class="secondary-btn more-sum">更多 ▾</summary>
+              <div class="more-pop">
+                <button class="secondary-btn" type="button" data-action="load-history">AI历史</button>
+                <button class="secondary-btn" type="button" data-action="load-audit">审计日志</button>
+              </div>
+            </details>
+            <button class="primary-btn" type="button" data-action="run-sync-ai">同步辅助</button>
+          </div>
+        </div>
+        <nav class="workspace-nav" aria-label="页面分区导航">
+          <a class="nav-link active" href="#sec-write">写作</a>
+          <a class="nav-link" href="#sec-outline">大纲结构</a>
+          <a class="nav-link" href="#sec-graph">知识图谱</a>
+          <a class="nav-link" href="#sec-project">项目版本</a>
+          <a class="nav-link" href="#sec-dashboard">运营统计</a>
+          <a class="nav-link" href="#sec-config">AI配置</a>
+          <a class="nav-link" href="#sec-editorial">编辑部</a>
+          <a class="nav-link" href="#sec-story">设定库</a>
+          <details class="nav-more">
+            <summary>视图 ▾</summary>
+            <div class="nav-pop">
+              <button class="nav-compact" type="button" data-action="toggle-forms" aria-pressed="false" title="收起 / 展开各管理面板的录入表单">展开录入</button>
+              <button class="nav-compact" type="button" data-action="toggle-compact" aria-pressed="false" title="折叠辅助模块，专注写作">整理视图</button>
+            </div>
+          </details>
+        </nav>
+      </header>
+
+      <section class="status-strip" aria-label="今日概览">
+        <div class="status-cell status-goal">
+          <span class="status-k">今日写作目标</span>
+          <p>完成第 12 章冲突爆点，并回收“黑潮钟声”伏笔。</p>
+        </div>
+        <div class="status-cell">
+          <span class="status-k">AI 状态</span>
+          <p>OpenAI-compatible 网关 · 服务端托管密钥</p>
+        </div>
+        <div class="status-cell">
+          <span class="status-k">发布队列</span>
+          <p>今晚 21:30 · 第 10 章推送模拟平台</p>
+        </div>
+      </section>
+
+      <section class="editor-layout" id="sec-write">
+        <article class="editor-panel">
+          <div class="editor-toolbar">
+            <div>
+              <span class="eyebrow">Chapter Editor</span>
+              <h2 id="chapterTitle">第 12 章 · 钟楼下的背叛</h2>
+              <!-- F076 五态保存指示器：saved / unsaved / saving / failed / local -->
+              <span class="save-indicator" id="saveIndicator" data-state="saved">已保存</span>
+              <!-- F086 会话计时：本次会话时长与字数增量（前端累计，结束才落库） -->
+              <span class="session-meter" id="sessionMeter" hidden title="本次写作会话">
+                <strong id="sessionDuration">00:00</strong>
+                <em id="sessionDelta">+0 字</em>
+              </span>
+            </div>
+          <div class="toolbar-actions toolbar-primary">
+              <!-- F086 大改前一键打快照（与版本面板「打快照」同入口） -->
+              <button type="button" class="milestone-btn" data-action="create-milestone" title="命名留存当前版本，大改前先打点">★ 打快照</button>
+              <button type="button" data-action="framework">框架提炼</button>
+              <button type="button" data-action="plot-extract">情节提炼</button>
+              <button type="button" data-action="outline">章节构思</button>
+              <button type="button" data-action="polish">拟人化润色</button>
+              <button type="button" data-action="screenplay">分镜剧本</button>
+              <button type="button" data-action="continue-writing">续写建议</button>
+              <button type="button" data-action="hook-boost">爆点强化</button>
+              <button type="button" data-action="foreshadow">伏笔回收</button>
+              <!-- F090：专注模式（Esc 退出）+ 编辑区字号/行宽（偏好持久化到 localStorage） -->
+              <button type="button" data-action="focus-toggle" title="专注模式：隐藏侧栏/面板/顶栏，只留编辑器；Esc 退出">专注模式</button>
+              <button type="button" data-action="font-dec" title="减小编辑区字号">A－</button>
+              <button type="button" data-action="font-inc" title="增大编辑区字号">A＋</button>
+              <button type="button" data-action="width-cycle" title="切换编辑区最大行宽（全宽/较宽/适中/窄幅）">行宽</button>
+            </div>
+            <details class="toolbar-more">
+              <summary class="toolbar-more-sum">更多写作工具 ▾</summary>
+              <div class="toolbar-actions toolbar-secondary">
+              <button type="button" data-action="register-foreshadow" title="把编辑器中选中的文字登记为当前章节的伏笔">登记伏笔</button>
+              <button type="button" data-action="platform-rewrite">平台改写</button>
+              <button type="button" data-action="title-ai">标题生成</button>
+              <button type="button" data-action="synopsis-ai">简介生成</button>
+              <button type="button" data-action="tags-ai">标签生成</button>
+              <button type="button" data-action="dialogue-check">对白检查</button>
+              <button type="button" data-action="annotation-ai">批注建议</button>
+              <button type="button" data-action="summary-ai">章节摘要</button>
+              <button type="button" data-action="term-extract">设定抽取</button>
+              <button type="button" data-action="sensitive-rewrite">敏感改写</button>
+              <button type="button" data-action="character-bio">角色小传</button>
+              <button type="button" data-action="timeline-ai">时间线整理</button>
+              <button type="button" data-action="scene-ai">场景描写</button>
+              <button type="button" data-action="world-ai">世界观扩展</button>
+              <button type="button" data-action="conflict-check">冲突校验</button>
+              <button type="button" data-action="copyright-check">版权警示</button>
+              </div>
+            </details>
+          </div>
+          <textarea id="chapterEditor" spellcheck="false" aria-label="章节正文编辑器"></textarea>
+          <div class="editor-footer">
+            <span>自动保存：刚刚</span>
+            <span>上下文窗口：前 2 章 + 后续大纲 + 相关知识片段</span>
+          </div>
+        </article>
+
+        <aside class="assistant-panel" aria-label="AI 同步辅助提示">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Live AI Assist</span>
+              <h2>同步辅助提示</h2>
+            </div>
+            <span class="status-dot" id="apiStatus">连接中</span>
+          </div>
+          <div class="assist-tabs" role="tablist" aria-label="AI 助手分类">
+            <button class="active" type="button" role="tab" aria-selected="true" data-tab="ideas">构思</button>
+            <button type="button" role="tab" aria-selected="false" data-tab="checks">校验</button>
+            <button type="button" role="tab" aria-selected="false" data-tab="risks">版权</button>
+          </div>
+          <div class="assist-feed" id="assistFeed"></div>
+        </aside>
+      </section>
+
+      <!-- F083：大纲树 / 场景卡片 / 情节网格三视图（列表视图同时承担拖拽排序） -->
+      <div class="zone-label" aria-hidden="true">创作结构</div>
+      <section class="outline-layout" id="sec-outline" aria-label="大纲与结构视图">
+        <article class="panel outline-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Outline · Corkboard · Plot Grid</span>
+              <h2>大纲与结构视图</h2>
+            </div>
+            <div class="outline-views" role="tablist" aria-label="大纲视图切换">
+              <button class="active" type="button" role="tab" aria-selected="true" data-outline-view="list">列表</button>
+              <button type="button" role="tab" aria-selected="false" data-outline-view="corkboard">卡片</button>
+              <button type="button" role="tab" aria-selected="false" data-outline-view="grid">情节网格</button>
+              <button class="ghost-btn" type="button" data-action="refresh-outline">刷新结构</button>
+            </div>
+          </div>
+          <div class="outline-body" id="outlineBody">
+            <p class="outline-empty">点击上方视图切换加载结构视图；拖拽章节标题可调整顺序（自动保存），拖拽场景卡片可归类到章节。</p>
+          </div>
+        </article>
+      </section>
+
+
+      <section class="graph-layout" id="sec-graph" aria-label="思维图与节点图">
+        <article class="panel graph-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Karpathy-style Knowledge Map</span>
+              <h2>知识库节点图</h2>
+            </div>
+            <button class="ghost-btn" type="button" data-action="refresh-graph">刷新图谱</button>
+          </div>
+          <div class="graph-tabs" role="tablist" aria-label="图谱类型">
+            <button class="active" type="button" role="tab" aria-selected="true" data-graph-type="all">综合图</button>
+            <button type="button" role="tab" aria-selected="false" data-graph-type="knowledge">知识图</button>
+            <button type="button" role="tab" aria-selected="false" data-graph-type="character">人物图</button>
+            <button type="button" role="tab" aria-selected="false" data-graph-type="timeline">时间线</button>
+            <button type="button" data-graph-type="world">世界观</button>
+          </div>
+          <div class="graph-stats" id="graphStats"></div>
+          <div class="node-map" id="nodeMap"></div>
+          <div class="graph-detail" id="graphDetail">点击节点查看详情</div>
+        </article>
+        <article class="panel relation-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Character Graph</span>
+              <h2>人物关系 AI 设计</h2>
+            </div>
+          </div>
+          <div class="relation-list" id="relationList"></div>
+        </article>
+      </section>
+
+      <div class="zone-label" aria-hidden="true">管理与配置</div>
+      <section class="ops-layout" id="sec-project" aria-label="项目管理与版本控制">
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Project Wizard</span>
+              <h2>项目创建与知识导入</h2>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="projectTitleInput" type="text" placeholder="新项目名称" value="星海旧约" />
+            <input id="projectGenreInput" type="text" placeholder="题材" value="科幻悬疑" />
+            <input id="chapterTitleInput" type="text" placeholder="新章节标题" value="第 13 章 · 地下海风" />
+            <input id="platformNameInput" type="text" placeholder="平台名称" value="模拟平台 A" />
+            <!-- F087：账号名/平台规则/发布时间开放录入（此前写死「本地作者号」与固定规则、发布固定 +1h） -->
+            <input id="platformAccountInput" type="text" placeholder="平台账号名（默认：本地作者号）" />
+            <input id="platformRulesInput" type="text" placeholder="平台规则（默认沿用既有说明）" />
+            <input id="scheduledAtInput" type="datetime-local" title="定时发布时间（留空 = 1 小时后）" />
+            <input id="knowledgeTitleInput" type="text" placeholder="知识标题" value="平台节奏规则" />
+            <input id="knowledgeBodyInput" type="text" placeholder="知识内容" value="每章结尾保留一个动作钩子，避免连续解释设定。" />
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" data-action="create-project">创建项目</button>
+            <button type="button" data-action="create-chapter">新建章节</button>
+            <button type="button" data-action="import-knowledge">导入项目知识</button>
+            <button type="button" data-action="relationship-ai">关系设计</button>
+            <button type="button" data-action="mindmap">生成思维图</button>
+            <button type="button" data-action="save-platform">保存平台配置</button>
+            <button type="button" data-action="schedule-publish">创建定时发布</button>
+            <button type="button" data-action="archive-chapter">归档当前章节</button>
+          </div>
+        </article>
+
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Version History</span>
+              <h2>章节版本与回滚</h2>
+            </div>
+            <!-- F086：打快照入口放在版本面板头部 —— 「大改前打点」的动线就该发生在版本区 -->
+            <button class="ghost-btn milestone-btn" type="button" data-action="create-milestone">★ 打快照</button>
+            <button class="ghost-btn" type="button" data-action="load-versions">查看版本</button>
+          </div>
+          <div class="version-list" id="versionList"></div>
+        </article>
+      </section>
+
+      <section class="ops-layout" id="sec-dashboard" aria-label="统计、AI历史与审计日志">
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Dashboard</span>
+              <h2>写作运营统计</h2>
+            </div>
+            <button class="ghost-btn" type="button" data-action="refresh-dashboard">刷新统计</button>
+          </div>
+          <div class="stats-grid" id="dashboardStats"></div>
+          <!-- F084：逾期伏笔提醒（逾期判定在服务端，这里只展示） -->
+          <div class="foreshadow-alerts" id="foreshadowAlerts"></div>
+          <div class="goal-box">
+            <!-- F087：deadline/note 开放为表单字段（此前写死 2026-08-31 与固定文案） -->
+            <input id="dailyGoalInput" type="number" value="3000" min="0" placeholder="每日目标字数" />
+            <input id="goalDeadlineInput" type="date" placeholder="目标截止日" />
+            <input id="goalNoteInput" type="text" placeholder="目标说明（可留空）" />
+            <input id="progressWordsInput" type="number" value="1200" min="0" placeholder="今日新增字数" />
+            <button type="button" data-action="save-goal">保存目标</button>
+            <button type="button" data-action="add-progress">记录进度</button>
+          </div>
+          <div class="progress-list" id="progressList"></div>
+          <!-- F086 连续打卡 + 日历热力图（零依赖 CSS 网格，数据按本地日期聚合） -->
+          <div class="heatmap-box">
+            <div class="heatmap-head">
+              <span>连续写作 <strong id="streakValue">0</strong> 天</span>
+              <span class="heatmap-legend">
+                <em>少</em>
+                <span class="heatmap-cell level-0"></span>
+                <span class="heatmap-cell level-1"></span>
+                <span class="heatmap-cell level-2"></span>
+                <span class="heatmap-cell level-3"></span>
+                <span class="heatmap-cell level-4"></span>
+                <em>多</em>
+              </span>
+            </div>
+            <div class="heatmap-grid" id="heatmapGrid" aria-label="近 12 周写作热力图"></div>
+          </div>
+        </article>
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Trace</span>
+              <h2>AI 历史 / 审计日志</h2>
+            </div>
+          </div>
+          <div class="log-list" id="activityLog"></div>
+        </article>
+      </section>
+
+      <section class="ops-layout" id="sec-config" aria-label="AI配置、Prompt模板与导出">
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">AI Settings</span>
+              <h2>AI 配置与 Prompt 模板</h2>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="aiBaseUrlInput" type="text" placeholder="OpenAI-compatible baseURL（可留空使用 mock）" />
+            <input id="aiModelInput" type="text" placeholder="模型名称" value="mock-novel-copilot" list="aiModelOptions" />
+            <input id="aiApiKeyInput" type="password" placeholder="API Key（云模型必填；本地模型可留空）" autocomplete="new-password" spellcheck="false" />
+            <datalist id="aiModelOptions"></datalist>
+            <input id="promptTaskInput" type="text" placeholder="任务类型，如 polish" value="polish" />
+            <input id="promptTitleInput" type="text" placeholder="模板标题" value="拟人化润色模板" />
+          </div>
+          <!-- F093 本地模型：预设一键填入 + 连接检测。本地模型通常不需要 API Key，留空即可调用 -->
+          <div class="secret-guide">
+            <p class="secret-tip">
+              本机模型（Ollama / LM Studio / llama.cpp）：点预设一键填入地址，再点「测试连接」。
+              <strong>本地模型通常无需 API Key，留空即可</strong>；连接失败会给出具体地址与启动指引。
+            </p>
+            <div class="toolbar-actions" id="localPresetBar"></div>
+            <div class="toolbar-actions">
+              <button type="button" data-action="test-ai-connection">测试连接</button>
+            </div>
+            <p class="secret-status" id="aiConnectionStatus">尚未测试连接</p>
+          </div>
+          <div class="secret-guide">
+            <p class="secret-status" id="aiKeyStatus">密钥状态：读取中…</p>
+            <div class="toolbar-actions">
+              <button type="button" data-action="clear-api-key">清除已保存密钥</button>
+              <button type="button" data-action="export-master-key">导出主密钥备份</button>
+            </div>
+            <p class="secret-tip">
+              主密钥文件：<code id="masterKeyPath">~/.novel-ai/master.key</code><span id="masterKeyFingerprint"></span><br />
+              项目里保存的 API Key 用该主密钥加密（AES-256-GCM）。
+              <strong>此文件丢失将导致已保存的密钥永久无法恢复</strong>，请务必自行备份。
+            </p>
+          </div>
+          <textarea class="config-textarea" id="promptTemplateInput">保持作者原意，把静态描写改为具有动作意志的拟人化表达，避免过度华丽。</textarea>
+          <div class="toolbar-actions">
+            <button type="button" data-action="save-ai-settings">保存 AI 配置</button>
+            <button type="button" data-action="save-prompt">保存 Prompt</button>
+            <button type="button" data-action="load-prompts">查看模板</button>
+          </div>
+        </article>
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Export & Bulk Import</span>
+              <h2>项目导出与批量知识导入</h2>
+            </div>
+          </div>
+          <textarea class="config-textarea" id="bulkKnowledgeInput">黑潮节奏：黑潮相关信息每三章推进一次。\n移动端句式：长句拆短，章末保留互动问题。</textarea>
+          <div class="toolbar-actions">
+            <button type="button" data-action="bulk-knowledge">批量导入知识</button>
+            <button type="button" data-action="export-project">导出项目 JSON</button>
+            <button type="button" data-action="export-chapter">导出当前章节 TXT</button>
+            <!-- F092：多格式导出（Markdown / DOCX / EPUB，含批注/术语/时间线/伏笔选项） -->
+            <button type="button" data-action="export-multi">多格式导出（MD/DOCX/EPUB）</button>
+            <button type="button" data-action="import-project">导入项目 JSON</button>
+          </div>
+          <div class="log-list" id="configLog"></div>
+        </article>
+      </section>
+
+      <section class="ops-layout" id="sec-editorial" aria-label="章节批注、创作待办、术语表和敏感词检查">
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Editorial Ops</span>
+              <h2>章节批注与创作待办</h2>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="annotationQuoteInput" type="text" placeholder="批注原文" value="黑潮不是灾难，是归乡" />
+            <input id="annotationNoteInput" type="text" placeholder="批注说明" value="核心主题句，注意后续回收" />
+            <!-- F087：严重度开放为选择项（此前写死 info） -->
+            <select id="annotationSeverityInput" aria-label="批注严重度">
+              <option value="info" selected>info · 提示</option>
+              <option value="warning">warning · 警告</option>
+              <option value="danger">danger · 高危</option>
+            </select>
+            <input id="todoTitleInput" type="text" placeholder="创作待办" value="检查罗文背叛动机是否足够清晰" />
+            <!-- F087：截止日开放录入（此前写死 2026-07-20），可留空 = 无截止 -->
+            <input id="todoDueInput" type="date" aria-label="待办截止日期" />
+            <input id="glossaryTermInput" type="text" placeholder="术语词条" value="归航者" />
+            <!-- F087：术语释义开放录入（此前写死固定文案） -->
+            <input id="glossaryDefinitionInput" type="text" placeholder="术语释义" value="完成归航仪式并获得航行记忆的幸存者" />
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" data-action="add-annotation">新增批注</button>
+            <button type="button" data-action="load-annotations">查看批注</button>
+            <button type="button" data-action="add-todo">新增待办</button>
+            <button type="button" data-action="load-todos">查看待办</button>
+          </div>
+          <div class="log-list" id="editorialLog"></div>
+        </article>
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Glossary & Risk</span>
+              <h2>术语表与敏感词检查</h2>
+            </div>
+          </div>
+          <textarea class="config-textarea" id="sensitiveTextInput">这是一段包含血腥风险词的测试文本，用于平台安全检查。</textarea>
+          <div class="toolbar-actions">
+            <button type="button" data-action="add-glossary">新增术语</button>
+            <button type="button" data-action="load-glossary">查看术语表</button>
+            <button type="button" data-action="sensitive-check">敏感词检查</button>
+          </div>
+          <div class="log-list" id="riskLog"></div>
+        </article>
+      </section>
+
+      <section class="ops-layout" id="sec-story" aria-label="角色档案、时间线、场景库和世界观设定">
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">Story Bible</span>
+              <h2>角色档案与时间线</h2>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="characterNameInput" type="text" placeholder="角色名" value="沈砚" />
+            <input id="characterRoleInput" type="text" placeholder="角色定位" value="黑潮研究员" />
+            <!-- F087：动机/成长弧开放录入（此前写死示例文案） -->
+            <input id="characterMotivationInput" type="text" placeholder="角色动机（默认：待补充）" />
+            <input id="characterArcInput" type="text" placeholder="成长弧（默认：待设计）" />
+            <input id="timelineTitleInput" type="text" placeholder="时间线事件" value="黑潮第一次回流" />
+            <input id="timelineTimeInput" type="text" placeholder="事件时间" value="十年前" />
+            <!-- F087：事件说明开放录入（此前写死固定文案） -->
+            <input id="timelineDescInput" type="text" placeholder="事件说明（可留空）" />
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" data-action="add-character">新增角色</button>
+            <button type="button" data-action="load-characters">查看角色</button>
+            <button type="button" data-action="add-timeline">新增时间线</button>
+            <button type="button" data-action="load-timeline">查看时间线</button>
+          </div>
+          <div class="log-list" id="storyBibleLog"></div>
+        </article>
+        <article class="panel ops-panel">
+          <div class="panel-head large">
+            <div>
+              <span class="eyebrow">World Builder</span>
+              <h2>场景库与世界观设定</h2>
+            </div>
+          </div>
+          <div class="form-grid">
+            <input id="sceneNameInput" type="text" placeholder="场景名" value="地下潮汐站" />
+            <input id="sceneMoodInput" type="text" placeholder="场景氛围" value="潮湿、幽暗、机械轰鸣" />
+            <!-- F087：场景说明开放录入（此前写死固定文案） -->
+            <input id="sceneDescInput" type="text" placeholder="场景说明（可留空）" />
+            <input id="worldTitleInput" type="text" placeholder="设定标题" value="归航者规则" />
+            <input id="worldCategoryInput" type="text" placeholder="设定分类" value="身份规则" />
+            <!-- F087：设定内容开放录入（此前写死固定文案） -->
+            <input id="worldContentInput" type="text" placeholder="设定内容（可留空）" />
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" data-action="add-scene">新增场景</button>
+            <button type="button" data-action="load-scenes">查看场景</button>
+            <button type="button" data-action="add-world">新增设定</button>
+            <button type="button" data-action="load-world">查看设定</button>
+          </div>
+          <div class="log-list" id="worldBuilderLog"></div>
+        </article>
+      </section>
+    </main>
+
+    <section class="drawer" id="knowledgeDrawer" role="dialog" aria-modal="true" aria-label="知识库面板" aria-hidden="true">
+      <div class="drawer-head">
+        <div>
+          <span class="eyebrow">Knowledge Base</span>
+          <h2>写作知识库 / 单项目知识库</h2>
+        </div>
+        <button class="ghost-btn" type="button" data-close-panel>关闭</button>
+      </div>
+      <div class="search-box">
+        <input id="knowledgeSearch" type="search" placeholder="搜索历史文档、项目设定、网络文献..." />
+        <button class="primary-btn" type="button" data-action="search-knowledge">搜索</button>
+      </div>
+      <!-- F080：本章提及。点击 ✗ 可将该字符串登记为负例（遮蔽），全项目重扫后立即生效 -->
+      <div class="mention-panel">
+        <h3>本章提及</h3>
+        <div id="chapterMentions" class="mention-chips"></div>
+      </div>
+      <div class="knowledge-columns">
+        <div>
+          <h3>写作知识库</h3>
+          <div id="globalKnowledge"></div>
+        </div>
+        <div>
+          <h3>项目知识库</h3>
+          <div id="projectKnowledge"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- F084：伏笔与线索生命周期面板。列表按状态分组，逾期标红；
+         提示区为词面匹配结果（复用提及扫描器），仅提示不自动建库 -->
+    <section class="drawer" id="foreshadowDrawer" role="dialog" aria-modal="true" aria-label="伏笔与线索面板" aria-hidden="true">
+      <div class="drawer-head">
+        <div>
+          <span class="eyebrow">Foreshadow Tracker</span>
+          <h2>伏笔与线索生命周期</h2>
+        </div>
+        <button class="ghost-btn" type="button" data-close-panel>关闭</button>
+      </div>
+      <div class="foreshadow-form">
+        <input id="foreshadowTitleInput" type="text" placeholder="伏笔名称（如：银色粉尘）" />
+        <input id="foreshadowContentInput" type="text" placeholder="内容摘要（可留空）" />
+        <input id="foreshadowExpectedInput" type="number" min="1" placeholder="预期回收章节序号（可留空）" />
+        <div class="toolbar-actions">
+          <button type="button" data-action="add-foreshadow">登记为当前章节伏笔</button>
+          <button type="button" data-action="refresh-foreshadows">刷新列表</button>
+          <button type="button" data-action="scan-foreshadow-hints">扫描线索提示</button>
+        </div>
+      </div>
+      <div class="foreshadow-hints" id="foreshadowHints"></div>
+      <div class="foreshadow-groups" id="foreshadowPanel"></div>
+    </section>
+
+    <section class="drawer" id="publishDrawer" role="dialog" aria-modal="true" aria-label="发布计划面板" aria-hidden="true">
+      <div class="drawer-head">
+        <div>
+          <span class="eyebrow">Publish Center</span>
+          <h2>平台推送与定时章节</h2>
+        </div>
+        <button class="ghost-btn" type="button" data-close-panel>关闭</button>
+      </div>
+      <!-- F085：调度器状态。进程内实现，必须向用户明确其生效边界（Q4 拍板结论） -->
+      <div class="scheduler-status" id="schedulerStatus">
+        <div class="scheduler-line">
+          <span class="tag" id="schedulerState">调度器状态未知</span>
+          <span id="schedulerNext">下次扫描：--</span>
+        </div>
+        <p class="scheduler-warn">调度器仅在服务运行时生效，关机期间不会触发；重新启动服务后会自动补跑已过期的定时任务。当前推送均为模拟适配器（simulated），不会发起真实平台调用。</p>
+      </div>
+      <div class="publish-board" id="publishBoard"></div>
+    </section>
+  </div>
+
+    <section class="drawer" id="logDrawer" role="dialog" aria-modal="true" aria-label="系统日志面板" aria-hidden="true">
+      <div class="drawer-head">
+        <div>
+          <span class="eyebrow">System Log</span>
+          <h2>操作日志</h2>
+        </div>
+        <button class="ghost-btn" type="button" data-close-panel>关闭</button>
+      </div>
+      <div class="log-controls" style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
+        <label style="display: flex; align-items: center; gap: 4px; font-size: 13px;">
+          级别筛选:
+          <select id="logLevelFilter">
+            <option value="DEBUG">全部 (DEBUG)</option>
+            <option value="INFO">INFO</option>
+            <option value="WARN">WARN</option>
+            <option value="ERROR">ERROR</option>
+          </select>
+        </label>
+        <button class="admin-btn admin-btn-sm" type="button" data-action="compress-logs">压缩日志</button>
+        <button class="admin-btn admin-btn-sm" type="button" data-action="clear-logs" style="background: #dc3545; color: white;">清除日志</button>
+        <button class="admin-btn admin-btn-sm" type="button" data-action="refresh-logs">刷新</button>
+      </div>
+      <div class="log-stats" style="margin-bottom: 8px; font-size: 12px; color: var(--text-secondary);">
+        当前显示: <span id="logCount">0</span> 条
+      </div>
+      <div id="logList" style="max-height: 500px; overflow-y: auto;"></div>
+    </section>
+
+    <!-- F076 通用确认弹窗：切章拦截 / 本地草稿合并都复用它 -->
+    <div class="modal-mask" id="modalMask" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <h3 id="modalTitle">确认</h3>
+        <div id="modalBody"></div>
+        <div class="toolbar-actions" id="modalActions"></div>
+      </div>
+    </div>
+
+  <script defer src="./js/nav.js"></script>
+</body>
+</html>
